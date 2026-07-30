@@ -102,12 +102,12 @@
     display:block; font-size:12px; font-weight:600; color:var(--slate);
     text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px;
   }
-  input[type=text], textarea{
+  input[type=text], textarea, select{
     width:100%; font-family:'Inter',sans-serif; font-size:14.5px; color:var(--ink);
     background:#fff; border:1px solid var(--paper-line); border-radius:5px;
     padding:10px 12px; resize:vertical;
   }
-  input[type=text]:focus, textarea:focus{outline:2px solid var(--gold); outline-offset:1px; border-color:var(--gold);}
+  input[type=text]:focus, textarea:focus, select:focus{outline:2px solid var(--gold); outline-offset:1px; border-color:var(--gold);}
   .row{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;}
   .row.single{grid-template-columns:1fr;}
   @media (max-width:640px){ .row{grid-template-columns:1fr;} }
@@ -139,10 +139,8 @@
     background:rgba(122,46,46,.07); color:var(--burgundy);
     border:1px solid rgba(122,46,46,.18); border-radius:20px;
     padding:4px 10px; font-size:12px; font-weight:500; margin:4px 6px 0 0;
-    cursor:pointer;
   }
-  .chip.ok{background:rgba(47,107,79,.08); color:var(--ok); border-color:rgba(47,107,79,.2); cursor:default;}
-  .chip.pick:hover{background:rgba(122,46,46,.14);}
+  .chip.ok{background:rgba(47,107,79,.08); color:var(--ok); border-color:rgba(47,107,79,.2);}
 
   .actions-row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
   .add-link{
@@ -154,10 +152,6 @@
 
   .marco-panel{
     background:#fff; border:1px solid var(--paper-line); border-radius:6px; padding:18px;
-  }
-  .marco-ref-title{
-    font-size:12px; font-weight:600; color:var(--slate); text-transform:uppercase;
-    letter-spacing:.04em; margin-bottom:8px;
   }
   .status{font-size:12.5px; color:var(--slate); margin-top:8px;}
 
@@ -221,20 +215,22 @@
 
     <section class="block" id="clausulas">
       <div class="block-head"><span class="block-num">04</span><h2>Cláusulas</h2></div>
-      <p class="block-hint">Escribe cada cláusula. Si quieres, márcala con la norma en la que se respalda (elige de la lista en la sección 05).</p>
+      <p class="block-hint">Escribe cada cláusula y elige en qué ley se respalda. El marco legal se arma automáticamente con esa información.</p>
       <div id="clausulas-list"></div>
       <button class="add-link" id="add-clausula" type="button">+ Añadir cláusula</button>
     </section>
 
     <section class="block" id="marco">
       <div class="block-head"><span class="block-num">05</span><h2>Marco legal</h2></div>
-      <p class="block-hint">Redacta el párrafo de marco legal. Puedes usar estas normas de referencia comunes en propuestas escolares — haz clic para insertar una frase de partida.</p>
+      <p class="block-hint">Se arma automáticamente combinando las leyes que elegiste en cada cláusula. Puedes editarlo libremente después.</p>
       <div class="marco-panel">
-        <div class="marco-ref-title">Normas de referencia (clic para insertar)</div>
-        <div id="marco-refs"></div>
+        <div class="actions-row">
+          <button class="btn gold" id="btn-marco" type="button">Generar marco legal a partir de las cláusulas</button>
+          <span class="status" id="marco-status"></span>
+        </div>
         <div class="field" style="margin-top:14px;">
           <label>Texto del marco legal (editable)</label>
-          <textarea id="f_marco" rows="6" placeholder="Ej: En concordancia con la Constitución Política de Colombia la cual establece..."></textarea>
+          <textarea id="f_marco" rows="6" placeholder="Aparecerá aquí al generar, o escríbelo manualmente..."></textarea>
         </div>
       </div>
     </section>
@@ -264,20 +260,21 @@
 </div>
 
 <script>
+/* ---------- referencia estática de normas (sin IA) ---------- */
+const NORMAS_REF = [
+  { id:'constitucion', nombre:'Constitución Política de Colombia', frase:'En concordancia con la Constitución Política de Colombia, la cual establece que' },
+  { id:'ley115', nombre:'Ley 115 de 1994 (Ley General de Educación)', frase:'Según lo establecido en la Ley 115 de 1994, Ley General de Educación, que dispone que' },
+  { id:'ley1620', nombre:'Ley 1620 de 2013 (Convivencia Escolar)', frase:'De acuerdo con la Ley 1620 de 2013, sobre convivencia escolar, la cual señala que' },
+  { id:'ley1098', nombre:'Código de Infancia y Adolescencia (Ley 1098 de 2006)', frase:'Complementando lo dispuesto en el Código de Infancia y Adolescencia (Ley 1098 de 2006), que indica que' },
+  { id:'manual', nombre:'Manual de Convivencia institucional', frase:'Tomando como referencia el Manual de Convivencia institucional, el cual contempla que' },
+];
+function normaById(id){ return NORMAS_REF.find(n=>n.id===id) || null; }
+
 /* ---------- estado ---------- */
 const state = {
   intros: [ {frase:'', desarrollo:''}, {frase:'', desarrollo:''}, {frase:'', desarrollo:''} ],
-  clausulas: [ {texto:''}, {texto:''}, {texto:''} ],
+  clausulas: [ {texto:'', normaId:''}, {texto:'', normaId:''}, {texto:'', normaId:''} ],
 };
-
-/* ---------- referencia estática de normas (sin IA) ---------- */
-const NORMAS_REF = [
-  { nombre:'Constitución Política de Colombia', frase:'En concordancia con la Constitución Política de Colombia, la cual establece ' },
-  { nombre:'Ley 115 de 1994 (Ley General de Educación)', frase:'Según lo establecido en la Ley 115 de 1994, Ley General de Educación, que dispone ' },
-  { nombre:'Ley 1620 de 2013 (Convivencia Escolar)', frase:'De acuerdo con la Ley 1620 de 2013, sobre convivencia escolar, la cual señala ' },
-  { nombre:'Código de Infancia y Adolescencia (Ley 1098 de 2006)', frase:'Complementando lo dispuesto en el Código de Infancia y Adolescencia (Ley 1098 de 2006), que indica ' },
-  { nombre:'Manual de Convivencia institucional', frase:'Tomando como referencia el Manual de Convivencia institucional, el cual contempla ' },
-];
 
 /* ---------- helpers ui ---------- */
 function el(tag, attrs={}, children=[]){
@@ -324,7 +321,7 @@ document.getElementById('add-intro').addEventListener('click', ()=>{
   state.intros.push({frase:'', desarrollo:''}); renderIntros();
 });
 
-/* ---------- render: clausulas ---------- */
+/* ---------- render: clausulas (con selector de ley) ---------- */
 function renderClausulas(){
   const wrap = document.getElementById('clausulas-list');
   wrap.innerHTML = '';
@@ -344,29 +341,52 @@ function renderClausulas(){
     ta.addEventListener('input', e=> state.clausulas[i].texto = e.target.value);
     card.appendChild(ta);
 
+    const selWrap = el('div', {class:'field', style:'margin-top:10px; margin-bottom:0;'});
+    selWrap.appendChild(el('label', {html:'Ley en la que se respalda'}));
+    const sel = el('select');
+    sel.appendChild(el('option', {value:''}, [document.createTextNode('— Selecciona una ley —')]));
+    NORMAS_REF.forEach(n=>{
+      const opt = el('option', {value:n.id}, [document.createTextNode(n.nombre)]);
+      if(item.normaId === n.id) opt.setAttribute('selected','selected');
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', e=> state.clausulas[i].normaId = e.target.value);
+    selWrap.appendChild(sel);
+    card.appendChild(selWrap);
+
+    if(item.normaId){
+      const chip = el('div', {class:'chip ok', html:`⚖ ${normaById(item.normaId).nombre}`});
+      card.appendChild(chip);
+    }
+
     wrap.appendChild(card);
   });
 }
 document.getElementById('add-clausula').addEventListener('click', ()=>{
-  state.clausulas.push({texto:''}); renderClausulas();
+  state.clausulas.push({texto:'', normaId:''}); renderClausulas();
 });
 
-/* ---------- normas de referencia (clic para insertar en marco legal) ---------- */
-function renderNormasRef(){
-  const wrap = document.getElementById('marco-refs');
-  wrap.innerHTML = '';
-  NORMAS_REF.forEach(n=>{
-    const chip = el('span', {class:'chip pick', html:`⚖ ${n.nombre}`});
-    chip.addEventListener('click', ()=>{
-      const ta = document.getElementById('f_marco');
-      const sep = ta.value.trim().length ? ' ' : '';
-      ta.value = ta.value.trim() + sep + n.frase;
-      ta.focus();
-      ta.selectionStart = ta.selectionEnd = ta.value.length;
-    });
-    wrap.appendChild(chip);
+/* ---------- marco legal automático (sin IA, a partir de las leyes elegidas) ---------- */
+document.getElementById('btn-marco').addEventListener('click', ()=>{
+  const status = document.getElementById('marco-status');
+  const conNorma = state.clausulas.filter(c=> c.texto.trim() && c.normaId);
+  if(conNorma.length===0){
+    status.textContent = 'Escribe al menos una cláusula y asígnale una ley en la sección 04.';
+    return;
+  }
+  const frases = conNorma.map(c=>{
+    const norma = normaById(c.normaId);
+    let texto = c.texto.trim();
+    texto = texto.charAt(0).toLowerCase() + texto.slice(1);
+    texto = texto.replace(/\.+$/,'');
+    return `${norma.frase} ${texto}.`;
   });
-}
+  document.getElementById('f_marco').value = frases.join(' ');
+  const sinNorma = state.clausulas.filter(c=> c.texto.trim() && !c.normaId).length;
+  status.textContent = sinNorma>0
+    ? `Marco legal generado con ${conNorma.length} cláusula(s). ${sinNorma} cláusula(s) no tienen ley asignada y no se incluyeron — puedes editarlo abajo.`
+    : 'Marco legal generado. Puedes editarlo libremente.';
+});
 
 /* ---------- vista previa / documento final ---------- */
 function buildDocument(){
@@ -396,11 +416,14 @@ function buildDocument(){
   lines.push('');
   lines.push('Cláusulas:');
   state.clausulas.forEach((c,i)=>{
-    if(c.texto) lines.push(`${i+1}. ${c.texto}`);
+    if(c.texto){
+      const norma = c.normaId ? normaById(c.normaId) : null;
+      lines.push(`${i+1}. ${c.texto}${norma ? ' ['+norma.nombre+']' : ''}`);
+    }
   });
   lines.push('');
   lines.push('Marco legal:');
-  lines.push(marco || '[Aún no redactado]');
+  lines.push(marco || '[Aún no generado]');
   lines.push('');
   if(cierre) lines.push(cierre);
   return lines.join('\n');
@@ -465,7 +488,6 @@ document.querySelectorAll('.rail a').forEach(a=>{
 /* ---------- init ---------- */
 renderIntros();
 renderClausulas();
-renderNormasRef();
 </script>
 </body>
 </html>
